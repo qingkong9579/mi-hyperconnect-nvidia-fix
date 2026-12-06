@@ -104,11 +104,37 @@ function padfix($m="check"){ & "$env:USERPROFILE\.local\bin\uv.exe" run --no-pro
 
 ---
 
+## 逆向思路
+
+本工具不是猜出来的。完整的定位过程——从弹窗文案一路查到 `HandleDropToPadRequest` 里那条
+「显示器路径含 `NVIDIA` 就抛 exception 3」的判定链，包括**中途被推翻的 8 个结论**、
+分析过程中踩的坑（UTF-16 长度单位、ModRM 掩码、文件偏移索引），以及补丁点的三项安全性论证——
+见 **[REVERSE_ENGINEERING.md](REVERSE_ENGINEERING.md)**。
+
+复现用的分析脚本在 [`tools/`](tools/)，均为 argv 驱动、无硬编码路径，可独立运行：
+
+| 脚本 | 作用 |
+|---|---|
+| `funcs16.py` | 按字符串引用反查所在函数（ASCII/UTF-16 双编码，按函数分组） |
+| `disas_func.py` | 按 RVA 区间反汇编，行尾附带 `lea [rip+…]` 指向的解码字符串 |
+| `scan_exc.py` | 找「`mov edx,<code>` 后不远处 `call [reg+0xa0]`」的错误码发射点 |
+| `patch_check.py` | 补丁点三项安全论证：无外部分支跳入被跳过块 / 特征唯一 / 落在代码段内 |
+| `iat.py` | 把 `call qword ptr [rip+X]` 解析成具体导入 API 名 |
+| `find_bytes.py` | 跨模块定位事件名字符串的原始字节形态 |
+
+运行方式（无需安装，缓存到 uv 目录、不污染项目）：
+
+```
+uv run --no-project --python 3.12 --with capstone --with pefile python tools/<script>.py <args>
+```
+
 ## 文件与备份
 
-- 脚本：`padfix.py`
+- 修复工具：`padfix.py`
+- 逆向文档：`REVERSE_ENGINEERING.md`
+- 分析脚本：`tools/`（6 个，见上表）
 - 首次 `padfix fix` 会自动备份原始 DLL 到 `MiSmartShareDLL.dll.dshbak`；`padfix undo` 用它还原。
-- 仓库内**不包含**任何小米专有二进制文件，仅含本工具脚本与文档。
+- 仓库内**不包含**任何小米专有二进制文件，仅含本工具脚本、分析脚本与文档。
 
 ## 许可
 
